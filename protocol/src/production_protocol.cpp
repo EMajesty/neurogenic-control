@@ -1,4 +1,5 @@
 #include "neurogenic/production_protocol.hpp"
+#include "production_mapping.hpp"
 #include <algorithm>
 #include <cstring>
 
@@ -17,7 +18,9 @@ int baseline_index(uint16_t id){
  return -1;
 }
 bool baseline_button(uint16_t id){int i=baseline_index(id);return i>=0&&!(id>=NG_V2_PARAMETER_1&&id<=NG_V2_DATA);}
-Frame make(Message type,uint32_t seq){Frame f;f.type=type;f.sequence=seq;return f;}
+int pixel_for(uint16_t id){for(const auto&m:mapping::baseline_buttons)if(m.wire==id)return m.pixel;return -1;}
+Frame make(Message type){Frame f;f.type=type;return f;}
+bool input_frame(Message t){return t==Message::button||t==Message::encoder||t==Message::input_state;}
 }
 uint16_t crc16(std::span<const uint8_t>d)noexcept{uint16_t v=0xffff;for(auto b:d){v^=uint16_t(b)<<8;for(int i=0;i<8;++i)v=v&0x8000?uint16_t((v<<1)^0x1021):uint16_t(v<<1);}return v;}
 bool encode(const Frame&f,EncodedFrame&o)noexcept{if(f.size>kMaximumPayload)return false;o.size=uint16_t(f.size+12);w16(o.bytes.data(),magic);o.bytes[2]=NG_CONTROLLER_PROTOCOL_MAJOR;o.bytes[3]=uint8_t(f.type);w16(o.bytes.data()+4,f.size);w32(o.bytes.data()+6,f.sequence);std::copy_n(f.payload.begin(),f.size,o.bytes.begin()+10);w16(o.bytes.data()+10+f.size,crc16({o.bytes.data(),size_t(10+f.size)}));return true;}
@@ -29,33 +32,75 @@ bool FrameDecoder::pop(Frame&f,DecodeError&e)noexcept{
  if(crc16({bytes_.data(),total-2})!=r16(bytes_.data()+total-2)){std::move(bytes_.begin()+2,bytes_.begin()+size_,bytes_.begin());size_-=2;++invalid_;e=DecodeError::crc;return false;}
  f={};f.type=Message(bytes_[3]);f.sequence=r32(bytes_.data()+6);f.size=n;std::copy_n(bytes_.begin()+10,n,f.payload.begin());std::move(bytes_.begin()+total,bytes_.begin()+size_,bytes_.begin());size_-=total;e=DecodeError::none;return true;
 }
-uint16_t PhysicalInputMap::contextual_push(uint16_t p)noexcept{if(p/32!=8)return 0;static constexpr uint8_t bit_to_encoder[8]={5,7,1,3,2,0,6,4};auto b=p%32;return b<8?uint16_t(NG_V2_PARAMETER_PUSH_1+bit_to_encoder[b]):0;}
-uint16_t PhysicalInputMap::data_push(uint16_t p)noexcept{return p/32<8&&p%32==3?NG_V2_NAV_ENTER:0;}
-uint16_t PhysicalInputMap::contextual_encoder(uint16_t p)noexcept{return p<8?uint16_t(NG_V2_PARAMETER_1+p):p==8?NG_V2_DATA:0;}
+uint16_t PhysicalInputMap::contextual_push(uint16_t p)noexcept{if(p/32!=8)return 0;for(const auto&m:mapping::optional_pushes)if(m.port==p/32&&m.bit==p%32)return m.wire;return 0;}
+uint16_t PhysicalInputMap::data_push(uint16_t p)noexcept{for(const auto&m:mapping::baseline_buttons)if(m.wire==NG_V2_NAV_ENTER&&m.port==p/32&&m.bit==p%32)return m.wire;return 0;}
+uint16_t PhysicalInputMap::contextual_encoder(uint16_t p)noexcept{return p<mapping::encoders.size()?mapping::encoders[p].wire:0;}
+
 ProductionSession::ProductionSession(FeedbackSink&s,SessionConfig c):sink_(&s),config_(c){}
 void ProductionSession::connect(uint32_t now)noexcept{replace();state_.phase=SessionPhase::awaiting_hello;last_rx_ms_=now;}
-void ProductionSession::replace()noexcept{head_=tail_=count_=0;state_={};last_host_sequence_=0;next_sequence_=1;capabilities_sent_=false;sink_->all_off();++stats_.resets;}
+void ProductionSession::replace()noexcept{head_=tail_=count_=0;state_={};state_.epoch=++epoch_;last_host_sequence_=0;next_sequence_=1;capabilities_sent_=false;host_sequence_valid_=false;recovery_pending_=false;sink_->all_off();++stats_.resets;}
 void ProductionSession::disconnect()noexcept{replace();state_.phase=SessionPhase::disconnected;}
-bool ProductionSession::queue(Frame f)noexcept{if(count_==tx_.size()){++stats_.tx_overflow;return false;}tx_[tail_]=f;tail_=(tail_+1)%tx_.size();++count_;++stats_.sent;return true;}
-bool ProductionSession::pop_output(Frame&f)noexcept{if(!count_)return false;f=tx_[head_];head_=(head_+1)%tx_.size();--count_;return true;}
-bool ProductionSession::accept_sequence(uint32_t s)noexcept{if(!last_host_sequence_){last_host_sequence_=s;return true;}if(s==last_host_sequence_){++stats_.duplicates;return false;}if(s!=last_host_sequence_+1){++stats_.gaps;replace();state_.phase=SessionPhase::awaiting_hello;return false;}last_host_sequence_=s;return true;}
-bool ProductionSession::snapshot()noexcept{if(!state_.generation)return false;Frame f=make(Message::input_state,next_sequence_++);f.size=state_.push?NG_CONTROLLER_V2_PUSH_INPUT_STATE_SIZE:NG_CONTROLLER_V2_BASELINE_INPUT_STATE_SIZE;w32(f.payload.data(),state_.generation);std::copy(baseline_.begin(),baseline_.end(),f.payload.begin()+4);if(state_.push)f.payload[13]=pushes_;return queue(f);}
+bool ProductionSession::queue(Frame f)noexcept{if(count_==tx_.size()){++stats_.tx_overflow;return false;}f.sequence=next_sequence_;tx_[tail_]=f;tail_=(tail_+1)%tx_.size();++count_;++next_sequence_;++stats_.sent;return true;}
+bool ProductionSession::pop_output(Frame&f)noexcept{service_recovery();if(!count_)return false;f=tx_[head_];head_=(head_+1)%tx_.size();--count_;service_recovery();return true;}
+bool ProductionSession::accept_sequence(uint32_t s)noexcept{if(!host_sequence_valid_){last_host_sequence_=s;host_sequence_valid_=true;return true;}if(s==last_host_sequence_){++stats_.duplicates;return false;}if(s!=uint32_t(last_host_sequence_+1)){++stats_.gaps;replace();state_.phase=SessionPhase::awaiting_hello;return false;}last_host_sequence_=s;return true;}
+bool ProductionSession::snapshot()noexcept{if(!state_.generation)return false;Frame f=make(Message::input_state);f.size=state_.push?NG_CONTROLLER_V2_PUSH_INPUT_STATE_SIZE:NG_CONTROLLER_V2_BASELINE_INPUT_STATE_SIZE;w32(f.payload.data(),state_.generation);std::copy(baseline_.begin(),baseline_.end(),f.payload.begin()+4);if(state_.push)f.payload[13]=pushes_;if(!queue(f))return false;++stats_.recovery_admitted;return true;}
+void ProductionSession::discard_pending_input()noexcept{std::array<Frame,kTxCapacity> kept{};size_t n=0;while(count_){auto f=tx_[head_];head_=(head_+1)%tx_.size();--count_;if(input_frame(f.type)){++stats_.input_dropped_for_recovery;continue;}kept[n++]=f;}head_=0;tail_=n%tx_.size();count_=n;for(size_t i=0;i<n;++i)tx_[i]=kept[i];}
+void ProductionSession::request_recovery()noexcept{if(recovery_pending_)++stats_.recovery_coalesced;else ++stats_.recovery_requests;recovery_pending_=true;discard_pending_input();service_recovery();}
+void ProductionSession::service_recovery()noexcept{if(!recovery_pending_||state_.phase!=SessionPhase::connected||!state_.generation)return;if(count_==tx_.size())return;if(snapshot())recovery_pending_=false;}
+
 bool ProductionSession::receive(const Frame&f,uint32_t now)noexcept{
- ++stats_.received;if(f.size>kMaximumPayload){++stats_.invalid;return false;}if(f.type==Message::hello){replace();state_.phase=SessionPhase::awaiting_hello;last_host_sequence_=f.sequence;}else if(!accept_sequence(f.sequence))return false;last_rx_ms_=now;
- if(f.type==Message::reset){connect(now);return true;}
- if(f.type==Message::hello){if(f.size!=2||f.payload[0]!=NG_CONTROLLER_PROTOCOL_MAJOR){state_.phase=SessionPhase::incompatible;++stats_.invalid;return false;}state_.minor=std::min<uint8_t>(f.payload[1],NG_CONTROLLER_V2_PROTOCOL_MINOR);if(state_.minor<NG_CONTROLLER_V2_BASELINE_MINOR){state_.phase=SessionPhase::incompatible;return false;}Frame out=make(Message::hello_reply,next_sequence_++);constexpr char id[]=NG_CONTROLLER_V2_DEVICE_ID,fw[]=NG_FIRMWARE_VERSION;out.payload[0]=1;out.payload[1]=state_.minor;out.payload[2]=sizeof(id)-1;out.payload[3]=sizeof(fw)-1;std::memcpy(out.payload.data()+4,id,sizeof(id)-1);std::memcpy(out.payload.data()+3+sizeof(id),fw,sizeof(fw)-1);out.size=uint16_t(2+2+sizeof(id)-1+sizeof(fw)-1);state_.phase=SessionPhase::negotiating;return queue(out);}
+ ++stats_.received;if(f.size>kMaximumPayload){++stats_.invalid;return false;}
+ if(f.type==Message::hello){replace();state_.phase=SessionPhase::awaiting_hello;last_host_sequence_=f.sequence;host_sequence_valid_=true;}
+ else if(!accept_sequence(f.sequence))return false;
+ if(f.type==Message::reset){if(f.size){++stats_.invalid;return false;}connect(now);return true;}
+ if(f.type==Message::hello){
+  if(f.size!=2||f.payload[0]!=NG_CONTROLLER_PROTOCOL_MAJOR){state_.phase=SessionPhase::incompatible;++stats_.invalid;return false;}
+  state_.minor=std::min<uint8_t>(f.payload[1],NG_CONTROLLER_V2_PROTOCOL_MINOR);if(state_.minor<NG_CONTROLLER_V2_BASELINE_MINOR){state_.phase=SessionPhase::incompatible;return false;}
+  Frame out=make(Message::hello_reply);constexpr char id[]=NG_CONTROLLER_V2_DEVICE_ID,fw[]=NG_FIRMWARE_VERSION;out.payload[0]=1;out.payload[1]=state_.minor;out.payload[2]=sizeof(id)-1;out.payload[3]=sizeof(fw)-1;std::memcpy(out.payload.data()+4,id,sizeof(id)-1);std::memcpy(out.payload.data()+3+sizeof(id),fw,sizeof(fw)-1);out.size=uint16_t(4+sizeof(id)-1+sizeof(fw)-1);state_.phase=SessionPhase::negotiating;last_rx_ms_=now;return queue(out);
+ }
  if(state_.phase==SessionPhase::awaiting_hello||state_.phase==SessionPhase::disconnected)return false;
- if(f.type==Message::capabilities){if(f.size||state_.phase!=SessionPhase::negotiating||capabilities_sent_){++stats_.invalid;return false;}uint32_t caps=base_caps;if(state_.minor>=4){if(config_.push)caps|=NG_CONTROLLER_V2_CAP_CONTEXT_ENCODER_PUSH;if(config_.rgb)caps|=NG_CONTROLLER_V2_CAP_CONTEXT_ENCODER_RGB;}state_.capabilities=caps;state_.push=(caps&NG_CONTROLLER_V2_CAP_CONTEXT_ENCODER_PUSH)!=0;state_.rgb=(caps&NG_CONTROLLER_V2_CAP_CONTEXT_ENCODER_RGB)!=0;capabilities_sent_=true;Frame out=make(Message::capabilities,next_sequence_++);out.size=4;w32(out.payload.data(),caps);return queue(out);}
- if(f.type==Message::inventory){if(f.size||state_.phase!=SessionPhase::negotiating||!capabilities_sent_){++stats_.invalid;return false;}Frame out=make(Message::inventory,next_sequence_++);out.size=6;w16(out.payload.data(),NG_CONTROLLER_V2_CONTROL_COUNT);w32(out.payload.data()+2,NG_CONTROLLER_V2_INVENTORY_FINGERPRINT);size_t o=6;auto record=[&](uint8_t ns,uint32_t fp){out.payload[o]=ns;out.payload[o+1]=8;out.payload[o+2]=out.payload[o+3]=0;w32(out.payload.data()+o+4,fp);o+=8;};if(state_.push)record(1,NG_CONTROLLER_V2_PUSH_INVENTORY_FINGERPRINT);if(state_.rgb)record(2,NG_CONTROLLER_V2_RGB_INVENTORY_FINGERPRINT);out.size=o;state_.phase=SessionPhase::awaiting_sync;return queue(out);}
- if(f.type==Message::state_sync){if(f.size!=4||state_.phase!=SessionPhase::awaiting_sync){++stats_.invalid;return false;}state_.generation=r32(f.payload.data());if(!state_.generation){++stats_.stale;return false;}state_.phase=SessionPhase::connected;return snapshot();}
- if(f.type==Message::heartbeat){if(f.size!=8){++stats_.invalid;return false;}++stats_.heartbeats;Frame out=f;out.sequence=next_sequence_++;return queue(out);}
- if(f.type==Message::led_render)return handle_led(f,now);
- return true;
+ if(f.type==Message::capabilities){if(f.size||state_.phase!=SessionPhase::negotiating||capabilities_sent_){++stats_.invalid;return false;}uint32_t caps=base_caps;if(state_.minor>=4){if(config_.push)caps|=NG_CONTROLLER_V2_CAP_CONTEXT_ENCODER_PUSH;if(config_.rgb)caps|=NG_CONTROLLER_V2_CAP_CONTEXT_ENCODER_RGB;}state_.capabilities=caps;state_.push=(caps&NG_CONTROLLER_V2_CAP_CONTEXT_ENCODER_PUSH)!=0;state_.rgb=(caps&NG_CONTROLLER_V2_CAP_CONTEXT_ENCODER_RGB)!=0;capabilities_sent_=true;Frame out=make(Message::capabilities);out.size=4;w32(out.payload.data(),caps);last_rx_ms_=now;return queue(out);}
+ if(f.type==Message::inventory){if(f.size||state_.phase!=SessionPhase::negotiating||!capabilities_sent_){++stats_.invalid;return false;}Frame out=make(Message::inventory);out.size=6;w16(out.payload.data(),NG_CONTROLLER_V2_CONTROL_COUNT);w32(out.payload.data()+2,NG_CONTROLLER_V2_INVENTORY_FINGERPRINT);size_t o=6;auto record=[&](uint8_t ns,uint32_t fp){out.payload[o]=ns;out.payload[o+1]=8;out.payload[o+2]=out.payload[o+3]=0;w32(out.payload.data()+o+4,fp);o+=8;};if(state_.push)record(1,NG_CONTROLLER_V2_PUSH_INVENTORY_FINGERPRINT);if(state_.rgb)record(2,NG_CONTROLLER_V2_RGB_INVENTORY_FINGERPRINT);out.size=o;state_.phase=SessionPhase::awaiting_sync;last_rx_ms_=now;return queue(out);}
+ if(f.type==Message::state_sync){
+  if(f.size!=4||(state_.phase!=SessionPhase::awaiting_sync&&state_.phase!=SessionPhase::connected)){++stats_.invalid;return false;}
+  const auto generation=r32(f.payload.data());if(!generation){++stats_.stale;return false;}
+  if(state_.phase==SessionPhase::connected&&generation!=state_.generation){discard_pending_input();sink_->all_off();state_.epoch=++epoch_;}
+  state_.generation=generation;state_.phase=SessionPhase::connected;recovery_pending_=true;++stats_.state_syncs;last_rx_ms_=now;service_recovery();return !recovery_pending_;
+ }
+ if(f.type==Message::heartbeat){if(f.size!=8){++stats_.invalid;return false;}++stats_.heartbeats;Frame out=f;out.sequence=0;last_rx_ms_=now;return queue(out);}
+ if(f.type==Message::led_render){bool ok=handle_led(f,now);if(ok)last_rx_ms_=now;return ok;}
+ if(f.type==Message::context){if(state_.phase!=SessionPhase::connected||f.size<2){++stats_.invalid;return false;}last_rx_ms_=now;return true;}
+ ++stats_.invalid;return false;
 }
-bool ProductionSession::publish(const InputEvent&e)noexcept{if(state_.phase!=SessionPhase::connected||!state_.generation)return false;uint16_t id=e.control;bool optional=id>=NG_V2_PARAMETER_PUSH_1&&id<=NG_V2_PARAMETER_PUSH_8;if(optional&&!state_.push){++stats_.suppressed;return true;}bool encoder=e.kind==EventKind::encoder;if((encoder&&!(id>=NG_V2_PARAMETER_1&&id<=NG_V2_DATA))||(!encoder&&!optional&&!baseline_button(id))||(e.kind!=EventKind::press&&e.kind!=EventKind::release&&e.kind!=EventKind::encoder)){++stats_.invalid;return false;}Frame f;f.sequence=next_sequence_++;f.type=encoder?Message::encoder:Message::button;w32(f.payload.data(),state_.generation);w16(f.payload.data()+4,id);if(f.type==Message::button){f.size=7;f.payload[6]=e.kind==EventKind::press;}else{f.size=8;w16(f.payload.data()+6,uint16_t(e.value));}return queue(f);}
+bool ProductionSession::publish(const InputEvent&e)noexcept{
+ if(state_.phase!=SessionPhase::connected||!state_.generation)return false;
+ uint16_t id=e.control;bool optional=id>=NG_V2_PARAMETER_PUSH_1&&id<=NG_V2_PARAMETER_PUSH_8;if(optional&&!state_.push){++stats_.suppressed;return true;}
+ bool encoder=e.kind==EventKind::encoder;if((encoder&&!(id>=NG_V2_PARAMETER_1&&id<=NG_V2_DATA))||(!encoder&&!optional&&!baseline_button(id))||(e.kind!=EventKind::press&&e.kind!=EventKind::release&&e.kind!=EventKind::encoder)){++stats_.invalid;return false;}
+ if(recovery_pending_){++stats_.input_dropped_for_recovery;return false;}
+ Frame f=make(encoder?Message::encoder:Message::button);w32(f.payload.data(),state_.generation);w16(f.payload.data()+4,id);if(f.type==Message::button){f.size=7;f.payload[6]=e.kind==EventKind::press;}else{f.size=8;w16(f.payload.data()+6,uint16_t(e.value));}
+ if(queue(f))return true;request_recovery();return false;
+}
 void ProductionSession::set_button(uint16_t id,bool p)noexcept{if(id>=NG_V2_PARAMETER_PUSH_1&&id<=NG_V2_PARAMETER_PUSH_8){uint8_t b=uint8_t(1u<<(id-NG_V2_PARAMETER_PUSH_1));pushes_=p?uint8_t(pushes_|b):uint8_t(pushes_&~b);return;}int i=baseline_index(id);if(i>=0){uint8_t b=uint8_t(1u<<(i%8));baseline_[i/8]=p?uint8_t(baseline_[i/8]|b):uint8_t(baseline_[i/8]&~b);}}
-void ProductionSession::notify_input_overflow()noexcept{if(state_.phase==SessionPhase::connected)snapshot();}
-void ProductionSession::tick(uint32_t now)noexcept{if(state_.phase==SessionPhase::connected&&config_.heartbeat_timeout_ms&&uint32_t(now-last_rx_ms_)>config_.heartbeat_timeout_ms)disconnect();}
-bool ProductionSession::handle_led(const Frame&f,uint32_t now)noexcept{if(state_.phase!=SessionPhase::connected||!state_.rgb||f.size!=10){++stats_.invalid;return false;}uint16_t id=r16(f.payload.data());if(id<NG_V2_PARAMETER_1||id>NG_V2_PARAMETER_8){++stats_.invalid;return false;}uint32_t rgb=r32(f.payload.data()+2);uint8_t brightness=f.payload[6],mode=f.payload[7];if(mode>NG_LED_PULSE){++stats_.invalid;return false;}RenderState s;s.color={uint8_t(rgb>>16),uint8_t(rgb>>8),uint8_t(rgb)};s.brightness=mode==NG_LED_DIM?uint8_t(brightness/2):brightness;s.magnitude_mode=MagnitudeMode::constant;s.magnitude=65535;s.operational=OperationalState::assigned;s.assigned=brightness!=0&&mode!=NG_LED_OFF;s.explicit_off=!s.assigned;s.period_ms=r16(f.payload.data()+8);s.temporal=mode==NG_LED_BLINK?TemporalMode::blink:mode==NG_LED_PULSE?TemporalMode::pulse:mode==NG_LED_OFF?TemporalMode::off:TemporalMode::steady;sink_->encoder(id-NG_V2_PARAMETER_1,s,now);++stats_.feedback;if(s.explicit_off)++stats_.off;return true;}
-void RendererFeedback::encoder(size_t i,const RenderState&s,uint32_t now){renderer_->set_encoder(i,s,now);}void RendererFeedback::all_off(){renderer_->all_off();}
+void ProductionSession::notify_input_overflow()noexcept{if(state_.phase==SessionPhase::connected)request_recovery();}
+void ProductionSession::tick(uint32_t now)noexcept{service_recovery();if(state_.phase==SessionPhase::connected&&config_.heartbeat_timeout_ms&&uint32_t(now-last_rx_ms_)>config_.heartbeat_timeout_ms){++stats_.heartbeat_timeouts;disconnect();}}
+bool ProductionSession::handle_led(const Frame&f,uint32_t now)noexcept{
+ if(state_.phase!=SessionPhase::connected||f.size!=10){++stats_.invalid;return false;}uint16_t id=r16(f.payload.data());int pixel=pixel_for(id);bool encoder=id>=NG_V2_PARAMETER_1&&id<=NG_V2_PARAMETER_8;
+ if(pixel<0&&(!encoder||!state_.rgb)){++stats_.invalid;return false;}
+ uint32_t rgb=r32(f.payload.data()+2);uint8_t brightness=f.payload[6],mode=f.payload[7];if(mode>NG_LED_PULSE){++stats_.invalid;return false;}
+ RenderState s;s.color={uint8_t(rgb>>16),uint8_t(rgb>>8),uint8_t(rgb)};s.brightness=mode==NG_LED_DIM?uint8_t(brightness/2):brightness;s.magnitude_mode=MagnitudeMode::constant;s.magnitude=65535;s.operational=OperationalState::assigned;s.assigned=brightness!=0&&mode!=NG_LED_OFF;s.explicit_off=!s.assigned;s.period_ms=r16(f.payload.data()+8);s.temporal=mode==NG_LED_BLINK?TemporalMode::blink:mode==NG_LED_PULSE?TemporalMode::pulse:mode==NG_LED_OFF?TemporalMode::off:TemporalMode::steady;
+ if(encoder)sink_->encoder(id-NG_V2_PARAMETER_1,s,now);else sink_->pixel(size_t(pixel),s,now);++stats_.feedback;if(s.explicit_off)++stats_.off;return true;
+}
+void RendererFeedback::pixel(size_t i,const RenderState&s,uint32_t now){renderer_->set_pixel(i,s,now);}void RendererFeedback::encoder(size_t i,const RenderState&s,uint32_t now){renderer_->set_encoder(i,s,now);}void RendererFeedback::all_off(){renderer_->all_off();}
+
+void BinaryTransport::reset()noexcept{decoder_.reset();active_=false;offset_=0;epoch_=session_->state().epoch;}
+void BinaryTransport::service(uint32_t now)noexcept{
+ const bool connected=io_->connected();if(connected!=online_){online_=connected;reset();if(connected){session_->connect(now);++stats_.connects;}else{session_->disconnect();io_->clear_tx();++stats_.disconnects;}}
+ if(!online_)return;
+ std::array<uint8_t,kRxBudget> bytes{};auto n=io_->read(bytes);stats_.rx_bytes+=n;if(n)decoder_.push({bytes.data(),n});
+ Frame frame{};DecodeError error{};for(size_t i=0;i<kFrameBudget;++i){if(!decoder_.pop(frame,error)){if(error!=DecodeError::incomplete&&error!=DecodeError::none)++stats_.rx_errors;break;}++stats_.rx_frames;session_->receive(frame,now);}
+ session_->tick(now);
+ if(epoch_!=session_->state().epoch){if(active_){active_=false;offset_=0;io_->clear_tx();++stats_.epoch_drops;}epoch_=session_->state().epoch;}
+ if(!active_&&session_->pop_output(frame)){active_=encode(frame,encoded_);offset_=0;if(!active_)++stats_.rx_errors;}
+ if(!active_)return;auto available=std::min(io_->write_available(),kTxBudget);if(!available){++stats_.zero_write;return;}auto remaining=size_t(encoded_.size)-offset_;auto amount=std::min(available,remaining);auto wrote=io_->write({encoded_.bytes.data()+offset_,amount});wrote=std::min(wrote,amount);stats_.tx_bytes+=wrote;offset_+=wrote;if(wrote<remaining)++stats_.partial_writes;if(offset_==encoded_.size){active_=false;offset_=0;++stats_.tx_frames;}io_->flush();
+}
 } // namespace ng::protocol

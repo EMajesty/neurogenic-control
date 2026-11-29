@@ -38,13 +38,16 @@ struct PhysicalInputMap {
 };
 
 struct SessionStats { uint32_t received{},sent{},invalid{},duplicates{},gaps{},
-    stale{},suppressed{},tx_overflow{},resets{},heartbeats{},feedback{},off{}; };
+    stale{},suppressed{},tx_overflow{},resets{},heartbeats{},feedback{},off{},
+    state_syncs{},recovery_requests{},recovery_admitted{},recovery_coalesced{},
+    input_dropped_for_recovery{},heartbeat_timeouts{}; };
 enum class SessionPhase:uint8_t { disconnected,awaiting_hello,negotiating,
     awaiting_sync,connected,incompatible };
 struct SessionConfig { bool push=true,rgb=true; uint32_t heartbeat_timeout_ms=1500; };
 struct SessionState { SessionPhase phase=SessionPhase::disconnected;
-    uint8_t minor{}; uint32_t capabilities{},generation{}; bool push{},rgb{}; };
+    uint8_t minor{}; uint32_t capabilities{},generation{},epoch{}; bool push{},rgb{}; };
 struct FeedbackSink { virtual ~FeedbackSink()=default;
+    virtual void pixel(size_t,const RenderState&,uint32_t)=0;
     virtual void encoder(size_t,const RenderState&,uint32_t)=0;
     virtual void all_off()=0; };
 
@@ -60,22 +63,53 @@ class ProductionSession {
     void notify_input_overflow() noexcept;
     void tick(uint32_t now_ms) noexcept;
     bool pop_output(Frame&) noexcept;
+    size_t pending_output() const noexcept { return count_; }
+    bool recovery_pending() const noexcept { return recovery_pending_; }
     const SessionState& state()const noexcept{return state_;}
     const SessionStats& stats()const noexcept{return stats_;}
   private:
     bool queue(Frame) noexcept; bool snapshot() noexcept;
+    void request_recovery() noexcept; void service_recovery() noexcept;
+    void discard_pending_input() noexcept;
     bool accept_sequence(uint32_t) noexcept; void replace() noexcept;
     bool handle_led(const Frame&,uint32_t) noexcept;
     FeedbackSink* sink_; SessionConfig config_; SessionState state_{};
     SessionStats stats_{}; std::array<Frame,kTxCapacity> tx_{};
-    size_t head_{},tail_{},count_{}; uint32_t next_sequence_{1},last_host_sequence_{},last_rx_ms_{};
-    std::array<uint8_t,9> baseline_{}; uint8_t pushes_{}; bool capabilities_sent_{};
+    size_t head_{},tail_{},count_{}; uint32_t next_sequence_{1},last_host_sequence_{},last_rx_ms_{},epoch_{};
+    std::array<uint8_t,9> baseline_{}; uint8_t pushes_{};
+    bool capabilities_sent_{},host_sequence_valid_{},recovery_pending_{};
 };
 
 class RendererFeedback final:public FeedbackSink {
   public: explicit RendererFeedback(Renderer&r):renderer_(&r){}
+    void pixel(size_t,const RenderState&,uint32_t)override;
     void encoder(size_t,const RenderState&,uint32_t)override;
     void all_off()override;
   private: Renderer*renderer_;
+};
+
+struct TransportStats { uint32_t connects{},disconnects{},rx_bytes{},tx_bytes{},
+    rx_frames{},tx_frames{},rx_errors{},zero_write{},partial_writes{},epoch_drops{}; };
+struct ByteTransport {
+    virtual ~ByteTransport()=default;
+    virtual bool connected() const noexcept=0;
+    virtual size_t read(std::span<uint8_t>) noexcept=0;
+    virtual size_t write_available() const noexcept=0;
+    virtual size_t write(std::span<const uint8_t>) noexcept=0;
+    virtual void flush() noexcept=0;
+    virtual void clear_tx() noexcept=0;
+};
+class BinaryTransport {
+  public:
+    static constexpr size_t kRxBudget=64,kTxBudget=64,kFrameBudget=4;
+    BinaryTransport(ByteTransport&io,ProductionSession&session):io_(&io),session_(&session){}
+    void service(uint32_t now_ms) noexcept;
+    void reset() noexcept;
+    const TransportStats& stats()const noexcept{return stats_;}
+    bool transmitting()const noexcept{return active_;}
+  private:
+    ByteTransport*io_; ProductionSession*session_; FrameDecoder decoder_{};
+    EncodedFrame encoded_{}; size_t offset_{}; uint32_t epoch_{};
+    bool online_{},active_{}; TransportStats stats_{};
 };
 } // namespace ng::protocol

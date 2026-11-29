@@ -81,3 +81,13 @@ lifecycle, expose queue counters, bind the approved baseline harness mapping,
 and run the upstream host against hardware and simulated disconnect/pressure
 conditions. Keep the text diagnostic target separate and retain safe
 illumination enablement and physical acceptance gates.
+
+## HW-007 correction record
+
+HW-007 corrected four production limitations in the original implementation:
+baseline LED_RENDER was not accepted; established STATE_SYNC recovery was
+rejected; the snapshot bitmap depended on delivered events; and TX admission
+consumed sequences/lost recovery under pressure. It also replaced production
+hardcoded bit tables with a generated complete candidate mapping and supplied
+the TinyUSB endpoint. See `HW_007_VALIDATION.md`; the historical results above
+remain for provenance.

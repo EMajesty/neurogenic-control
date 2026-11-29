@@ -87,7 +87,19 @@ ls build/pico/neurogenic_controller.uf2
 ls build/pico/neurogenic_controller_production.uf2
 ```
 
-The first target is standalone text diagnostics. The second is a text-free
-production protocol/scanner profile whose TinyUSB binary transport arrives in
-HW-007. See [HW-006C validation](docs/HW_006C_VALIDATION.md); neither target has
-completed physical acceptance.
+The first target is standalone text diagnostics. HW-007 makes the second a
+text-free TinyUSB binary CDC production profile. Its complete electrical/logical
+mapping is a validated [reference candidate](docs/REFERENCE_CANDIDATE_MAPPING.md),
+not owner-approved. Production illumination remains compiled off unless the
+owner deliberately commissions it.
+
+```sh
+python3 tools/neurogenic_production_smoke.py --device /dev/ttyACM0 info
+python3 tools/neurogenic_production_smoke.py --device /dev/ttyACM0 snapshot
+```
+
+The production USB identity is prototype VID:PID `cafe:4011` with a Pico
+unique-ID serial; diagnostic firmware remains the text interface. See
+[HW-007 validation](docs/HW_007_VALIDATION.md) and the
+[HW-008 physical checklist](docs/HW_008_BRINGUP_CHECKLIST.md). Physical USB,
+harness and illumination acceptance remain NOT RUN.

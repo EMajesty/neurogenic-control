@@ -24,6 +24,21 @@ report. It advances only the first `NOT RUN` stage and will record a refused
 safety prerequisite as `BLOCKED`. A plain terminal can send `help`, `info`,
 `inventory`, `module N`, `raw`, `buttons`, `encoders`, and `stats`.
 
+After standalone diagnostic acceptance, flash the separate production UF2 and
+use the binary tool (a terminal will display only binary data):
+
+```sh
+python3 tools/neurogenic_production_smoke.py --device /dev/ttyACM0 info
+python3 tools/neurogenic_production_smoke.py --device /dev/ttyACM0 snapshot
+python3 tools/neurogenic_production_smoke.py --device /dev/ttyACM0 monitor
+```
+
+Default production builds force physical illumination off even when the host
+sends valid feedback. Only after external-rail and chain acceptance should an
+owner deliberately configure
+`-DNEUROGENIC_PRODUCTION_ILLUMINATION_COMMISSIONED=ON`; all output still passes
+through calibration, global brightness and the combined 900 mA modeled limit.
+
 ## Ordered stages and stop conditions
 
 Power down before changing a cable. Never hot-plug an unvalidated module.

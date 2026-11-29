@@ -9,7 +9,7 @@
     in {
       devShells = eachSystem (pkgs: {
         default = pkgs.mkShell {
-          packages = with pkgs; [ cmake ninja clang gcc-arm-embedded python3 git picotool ];
+          packages = with pkgs; [ cmake ninja clang gcc-arm-embedded python3 python3Packages.pyserial git picotool ];
           PICO_SDK_PATH = "${pico-sdk}";
           PICO_TOOLCHAIN_PATH = "${pkgs.gcc-arm-embedded}";
           # Pico SDK 2.1.1 pioasm omitted <cstdint>; GCC 16 no longer supplies it transitively.

@@ -13,3 +13,21 @@ add_executable(production_protocol_tests production_protocol_tests.cpp)
 target_include_directories(production_protocol_tests PRIVATE ${CMAKE_SOURCE_DIR}/protocol/generated)
 target_link_libraries(production_protocol_tests PRIVATE neurogenic_production_protocol)
 add_test(NAME production_protocol COMMAND production_protocol_tests)
+add_test(NAME production_smoke_utility COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_production_smoke.py)
+add_executable(transport_fault_tests transport_fault_tests.cpp)
+target_link_libraries(transport_fault_tests PRIVATE neurogenic_production_protocol)
+add_test(NAME transport_faults COMMAND transport_fault_tests)
+if(NEUROGENIC_UPSTREAM_SOURCE AND NEUROGENIC_UPSTREAM_BUILD)
+  execute_process(COMMAND git rev-parse HEAD WORKING_DIRECTORY ${NEUROGENIC_UPSTREAM_SOURCE}
+    OUTPUT_VARIABLE UPSTREAM_SHA OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(NOT UPSTREAM_SHA STREQUAL "c163f6ea27a3bfbc6a15e19645a20305749f8688")
+    message(FATAL_ERROR "HW-007 interoperability requires upstream c163f6ea27a3bfbc6a15e19645a20305749f8688")
+  endif()
+  add_executable(upstream_host_interop_tests upstream_host_interop_tests.cpp)
+  target_include_directories(upstream_host_interop_tests PRIVATE ${NEUROGENIC_UPSTREAM_SOURCE}/include)
+  target_link_libraries(upstream_host_interop_tests PRIVATE neurogenic_production_protocol
+    ${NEUROGENIC_UPSTREAM_BUILD}/libneurogenic_engine.a
+    ${NEUROGENIC_UPSTREAM_BUILD}/libneurogenic_miniaudio.a
+    ${NEUROGENIC_UPSTREAM_BUILD}/liblua_static.a pthread dl m)
+  add_test(NAME upstream_host_interop COMMAND upstream_host_interop_tests)
+endif()

@@ -1,9 +1,9 @@
 # Protocol compatibility matrix
 
 This matrix is normative at upstream revision
-`c163f6ea27a3bfbc6a15e19645a20305749f8688`. HW-006C implements the portable
-controller-side minor-1.3/1.4 state machine. Physical USB transport remains
-HW-007 scope.
+`c163f6ea27a3bfbc6a15e19645a20305749f8688`. HW-007 connects the hardened
+portable minor-1.3/1.4 state machine to production TinyUSB CDC. Physical USB
+enumeration remains NOT RUN.
 
 | Host | Controller | Negotiated result |
 |---|---|---|
@@ -38,9 +38,14 @@ unchanged in every row.
 | Unsupported message type | Ignore/count; no state transition |
 | Invalid control or destination | Reject message; do not alias another identity |
 | Duplicate input sequence | Drop duplicate |
-| Sequence gap | Cancel ownership, create a new generation, request snapshot |
+| Controller input sequence gap | Host retains its generation, quarantines held controls and requests an in-session authoritative snapshot |
+| Host-to-controller sequence gap | Controller invalidates the session and requires a fresh HELLO |
 | Stale generation | Drop input and retain reconciliation requirement |
 | Input overflow | Expose overflow and request authoritative snapshot |
 | Feedback overflow | Retain newest desired state and converge on refresh |
 | USB loss or heartbeat timeout | Cancel session, animation and queued feedback |
 | New session | Clear old RX/TX/render work before full-state publication |
+
+Actual pinned-host software interoperability passes all five supported
+personalities. This is byte/session interoperability evidence, not physical USB
+or manufactured-controller acceptance.

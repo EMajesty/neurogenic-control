@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(neurogenic_control_host_tests LANGUAGES CXX)
 option(NEUROGENIC_SANITIZERS "Enable address/undefined sanitizers" OFF)
+set(NEUROGENIC_UPSTREAM_SOURCE "" CACHE PATH "Pinned neurogenic source for actual-host interoperability")
+set(NEUROGENIC_UPSTREAM_BUILD "" CACHE PATH "Matching built neurogenic tree")
 if(NEUROGENIC_SANITIZERS)
   add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
   add_link_options(-fsanitize=address,undefined)

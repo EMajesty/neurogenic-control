@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "status": "CANDIDATE_UNAPPROVED_REQUIRES_OWNER_HARNESS_CONFIRMATION",
+  "evidence": ["hardware/manifest.json", "hardware/harness.example.json", "layout.svg"],
+  "modules": [
+    {"port":"MOD1","module_type":"buttons-1x8","logical_instance":"pages","controls":{"SW1":"NG_V2_PAGE_1","SW2":"NG_V2_PAGE_2","SW3":"NG_V2_PAGE_3","SW4":"NG_V2_PAGE_4","SW5":"NG_V2_PAGE_5","SW6":"NG_V2_PAGE_6","SW7":"NG_V2_PAGE_7","SW8":"NG_V2_PAGE_8"}},
+    {"port":"MOD2","module_type":"buttons-1x8","logical_instance":"functions","controls":{"SW1":"NG_V2_FUNCTION_1","SW2":"NG_V2_FUNCTION_2","SW3":"NG_V2_FUNCTION_3","SW4":"NG_V2_FUNCTION_4","SW5":"NG_V2_FUNCTION_5","SW6":"NG_V2_FUNCTION_6","SW7":"NG_V2_FUNCTION_7","SW8":"NG_V2_FUNCTION_8"}},
+    {"port":"MOD3","module_type":"buttons-2x5","logical_instance":"edit","controls":{"SW1":"NG_V2_EDIT_MUTE","SW2":"NG_V2_EDIT_SOLO","SW3":"NG_V2_EDIT_ARM","SW4":"NG_V2_EDIT_TRACK","SW5":"NG_V2_EDIT_PAGE","SW6":"NG_V2_EDIT_ERASE","SW7":"NG_V2_EDIT_UNDO","SW8":"NG_V2_EDIT_COPY","SW9":"NG_V2_EDIT_SHIFT","SW10":"NG_V2_EDIT_SELECT"}},
+    {"port":"MOD4","module_type":"buttons-2x5","logical_instance":"transport","controls":{"SW1":"NG_V2_TRANSPORT_CLICK","SW2":"NG_V2_TRANSPORT_TAP","SW3":"NG_V2_TRANSPORT_QUANT","SW4":"NG_V2_TRANSPORT_RECORD_MODE","SW5":"NG_V2_TRANSPORT_FILL","SW6":"NG_V2_TRANSPORT_REPEAT","SW7":"NG_V2_TRANSPORT_LOOP","SW8":"NG_V2_TRANSPORT_RECORD","SW9":"NG_V2_TRANSPORT_STOP","SW10":"NG_V2_TRANSPORT_PLAY"}},
+    {"port":"MOD5","module_type":"nav","logical_instance":"navigation","controls":{"SW2":"NG_V2_NAV_BACK","SW3":"NG_V2_NAV_UP","DATA.S1":"NG_V2_NAV_ENTER","SW5":"NG_V2_NAV_LEFT","SW6":"NG_V2_NAV_DOWN","SW7":"NG_V2_NAV_RIGHT"},"shared_input":{"DATA.S1":["SW4","DATA encoder shaft push"]}},
+    {"port":"MOD6","module_type":"pads","logical_instance":"pads","controls":{"B1":"NG_V2_PAD_1","B2":"NG_V2_PAD_2","B3":"NG_V2_PAD_3","B4":"NG_V2_PAD_4","B5":"NG_V2_PAD_5","B6":"NG_V2_PAD_6","B7":"NG_V2_PAD_7","B8":"NG_V2_PAD_8","B9":"NG_V2_PAD_9","B10":"NG_V2_PAD_10","B11":"NG_V2_PAD_11","B12":"NG_V2_PAD_12","B13":"NG_V2_PAD_13","B14":"NG_V2_PAD_14","B15":"NG_V2_PAD_15","B16":"NG_V2_PAD_16"}},
+    {"port":"MOD7","module_type":"unused","logical_instance":"unused-7","controls":{}},
+    {"port":"MOD8","module_type":"unused","logical_instance":"unused-8","controls":{}}
+  ],
+  "encoders": {
+    "rotations": {"P1":"NG_V2_PARAMETER_1","P2":"NG_V2_PARAMETER_2","P3":"NG_V2_PARAMETER_3","P4":"NG_V2_PARAMETER_4","P5":"NG_V2_PARAMETER_5","P6":"NG_V2_PARAMETER_6","P7":"NG_V2_PARAMETER_7","P8":"NG_V2_PARAMETER_8","DATA":"NG_V2_DATA"},
+    "optional_pushes": {"P1_SW":"NG_V2_PARAMETER_PUSH_1","P2_SW":"NG_V2_PARAMETER_PUSH_2","P3_SW":"NG_V2_PARAMETER_PUSH_3","P4_SW":"NG_V2_PARAMETER_PUSH_4","P5_SW":"NG_V2_PARAMETER_PUSH_5","P6_SW":"NG_V2_PARAMETER_PUSH_6","P7_SW":"NG_V2_PARAMETER_PUSH_7","P8_SW":"NG_V2_PARAMETER_PUSH_8"}
+  },
+  "illumination": {"module_led_matches_control_number":true,"encoder_destinations_reuse_rotation_ids":true},
+  "ambiguities": [
+    "MOD1..MOD6 cable-to-port placement is a reference candidate, not owner-approved.",
+    "The external arcade LED chain order and all physical cable orientation require bring-up confirmation.",
+    "Navigation SW4 and DATA shaft push share DATA.S1; either physical actuator produces one navigation Enter identity."
+  ]
+}

@@ -74,8 +74,17 @@ are transport-independent. Scanner state is authoritative; reconciliation
 never synthesizes a press. Replacement clears queued frames and renderer
 targets before the next host refresh.
 
-The `neurogenic_controller` target remains standalone text diagnostics. The
-`neurogenic_controller_production` target runs scanner and physical rendering
-paths with stdio disabled; HW-007 supplies its TinyUSB binary transport. Both
-start with illumination disabled and retain manifest TLC mapping and the
-combined current limiter.
+The `neurogenic_controller` target remains standalone text diagnostics. HW-007
+connects `neurogenic_controller_production` to a dedicated TinyUSB CDC binary
+endpoint with 256-byte TinyUSB FIFOs, a 536-byte resynchronizing decoder, one
+268-byte active TX frame and the existing 32-frame session queue. Work per loop
+is capped at 64 RX bytes, four decoded frames, 64 TX bytes and 16 input events.
+Partial writes retain their suffix; session epochs invalidate stale partial
+output and renderer work.
+
+Production controls are generated from manifest connectivity plus the
+explicitly unapproved reference mapping. Current debounced state refreshes the
+authoritative bitmap every scan. Recovery snapshots have control-plane
+priority and remain pending across TX pressure. Baseline pixels and optional
+TLC destinations share the calibrated renderer/current limiter. A build-time
+commissioning gate keeps production physical illumination off by default.

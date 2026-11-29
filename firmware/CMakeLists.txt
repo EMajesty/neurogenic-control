@@ -5,6 +5,8 @@ else()
   set(NEUROGENIC_PICO_DEFAULT OFF)
 endif()
 option(NEUROGENIC_PICO "Build RP2040 firmware (requires PICO_SDK_PATH)" ${NEUROGENIC_PICO_DEFAULT})
+option(NEUROGENIC_PRODUCTION_ILLUMINATION_COMMISSIONED
+  "Allow production profile to drive the external illumination rail" OFF)
 if(NEUROGENIC_PICO)
   include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 endif()
@@ -45,17 +47,24 @@ if(NEUROGENIC_PICO)
     ${CMAKE_CURRENT_LIST_DIR}/../protocol/src/production_protocol.cpp)
   target_include_directories(neurogenic_production_protocol PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}/../protocol/include
-    ${CMAKE_CURRENT_LIST_DIR}/../protocol/upstream)
+    ${CMAKE_CURRENT_LIST_DIR}/../protocol/upstream
+    ${CMAKE_CURRENT_LIST_DIR}/generated)
   target_link_libraries(neurogenic_production_protocol PUBLIC neurogenic_core)
-  add_executable(neurogenic_controller_production src/production_main.cpp src/pico_gpio.cpp src/pico_illumination.cpp)
+  add_executable(neurogenic_controller_production src/production_main.cpp src/production_usb.cpp src/usb_descriptors.c src/pico_gpio.cpp src/pico_illumination.cpp)
   pico_generate_pio_header(neurogenic_controller_production ${CMAKE_CURRENT_LIST_DIR}/src/sk6812.pio)
-  target_include_directories(neurogenic_controller_production PRIVATE src)
-  target_link_libraries(neurogenic_controller_production neurogenic_production_protocol pico_stdlib hardware_gpio hardware_timer hardware_pio hardware_dma hardware_clocks)
+  target_include_directories(neurogenic_controller_production PRIVATE src/production src)
+  target_link_libraries(neurogenic_controller_production neurogenic_production_protocol pico_stdlib pico_unique_id tinyusb_device hardware_gpio hardware_timer hardware_pio hardware_dma hardware_clocks)
   target_link_options(neurogenic_controller_production PRIVATE -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/neurogenic_controller_production.map)
   pico_enable_stdio_usb(neurogenic_controller_production 0)
   pico_enable_stdio_uart(neurogenic_controller_production 0)
+  if(NEUROGENIC_PRODUCTION_ILLUMINATION_COMMISSIONED)
+    set(NG_PRODUCTION_LIGHTS 1)
+  else()
+    set(NG_PRODUCTION_LIGHTS 0)
+  endif()
   target_compile_definitions(neurogenic_controller_production PRIVATE
     NG_SOURCE_GIT_SHA="${NG_SOURCE_GIT_SHA}" NG_SOURCE_DIRTY=${NG_SOURCE_DIRTY}
-    NG_PICO_SDK_VERSION="${PICO_SDK_VERSION_STRING}" NG_PRODUCTION_TRANSPORT_STUB=1)
+    NG_PICO_SDK_VERSION="${PICO_SDK_VERSION_STRING}"
+    NG_PRODUCTION_ILLUMINATION_COMMISSIONED=${NG_PRODUCTION_LIGHTS})
   pico_add_extra_outputs(neurogenic_controller_production)
 endif()
