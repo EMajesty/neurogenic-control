@@ -65,19 +65,49 @@ class ProductionSession {
     bool pop_output(Frame&) noexcept;
     size_t pending_output() const noexcept { return count_; }
     bool recovery_pending() const noexcept { return recovery_pending_; }
+    uint32_t input_boundary() const noexcept { return input_boundary_; }
     const SessionState& state()const noexcept{return state_;}
     const SessionStats& stats()const noexcept{return stats_;}
   private:
-    bool queue(Frame) noexcept; bool snapshot() noexcept;
+    bool queue(const Frame&) noexcept; bool snapshot() noexcept;
     void request_recovery() noexcept; void service_recovery() noexcept;
     void discard_pending_input() noexcept;
     bool accept_sequence(uint32_t) noexcept; void replace() noexcept;
     bool handle_led(const Frame&,uint32_t) noexcept;
     FeedbackSink* sink_; SessionConfig config_; SessionState state_{};
     SessionStats stats_{}; std::array<Frame,kTxCapacity> tx_{};
-    size_t head_{},tail_{},count_{}; uint32_t next_sequence_{1},last_host_sequence_{},last_rx_ms_{},epoch_{};
+    Frame work_{};
+    size_t head_{},tail_{},count_{}; uint32_t next_sequence_{1},last_host_sequence_{},last_rx_ms_{},epoch_{},input_boundary_{};
     std::array<uint8_t,9> baseline_{}; uint8_t pushes_{};
     bool capabilities_sent_{},host_sequence_valid_{},recovery_pending_{};
+};
+
+class InputPublisher {
+  public:
+    template<size_t Capacity>
+    void synchronize(const ProductionSession& session, EventQueue<Capacity>& events) noexcept {
+        if (boundary_ == session.input_boundary()) return;
+        events.clear(); events.clear_overflow(); boundary_ = session.input_boundary();
+    }
+    template<size_t Capacity>
+    size_t drain(ProductionSession& session, EventQueue<Capacity>& events, size_t budget) noexcept {
+        synchronize(session, events); size_t count = 0; InputEvent event{};
+        while (count < budget && events.pop(event)) {
+            const auto before = session.input_boundary(); const bool published = session.publish(event); ++count;
+            if (session.input_boundary() != before) { synchronize(session, events); break; }
+            if (!published && (session.recovery_pending() ||
+                session.state().phase != SessionPhase::connected)) {
+                events.clear(); events.clear_overflow(); break;
+            }
+        }
+        return count;
+    }
+    template<size_t Capacity>
+    void recover(ProductionSession& session, EventQueue<Capacity>& events) noexcept {
+        events.clear(); events.clear_overflow(); session.notify_input_overflow();
+        boundary_ = session.input_boundary();
+    }
+  private: uint32_t boundary_{};
 };
 
 class RendererFeedback final:public FeedbackSink {
@@ -97,6 +127,7 @@ struct ByteTransport {
     virtual size_t write_available() const noexcept=0;
     virtual size_t write(std::span<const uint8_t>) noexcept=0;
     virtual void flush() noexcept=0;
+    virtual void clear_rx() noexcept=0;
     virtual void clear_tx() noexcept=0;
 };
 class BinaryTransport {
@@ -108,8 +139,9 @@ class BinaryTransport {
     const TransportStats& stats()const noexcept{return stats_;}
     bool transmitting()const noexcept{return active_;}
   private:
+    void apply_epoch(bool preserve_rx) noexcept;
     ByteTransport*io_; ProductionSession*session_; FrameDecoder decoder_{};
-    EncodedFrame encoded_{}; size_t offset_{}; uint32_t epoch_{};
+    Frame frame_{}; EncodedFrame encoded_{}; size_t offset_{}; uint32_t epoch_{};
     bool online_{},active_{}; TransportStats stats_{};
 };
 } // namespace ng::protocol

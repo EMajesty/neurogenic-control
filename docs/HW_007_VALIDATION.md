@@ -109,3 +109,15 @@ not substituted for any of these software results.
 Physical enumeration, GPIO/scan timing, electrical behavior, illumination,
 thermal behavior and full instrument integration are **NOT RUN**. See the
 [HW-008 checklist](HW_008_BRINGUP_CHECKLIST.md).
+
+## HW-007A correction
+
+The original HW-007 resource table did not account for an approximately
+8.5 KiB automatic recovery-compaction array, and its core-1 reservation note
+was inaccurate for the linked production image. HW-007A replaces compaction
+with a stable in-place pass, moves bounded protocol work frames to explicit
+object storage, establishes scanner-event ownership boundaries, hardens RX/TX
+epoch invalidation and audits final perceptual feedback semantics. The actual
+linker map reserves 2,048 bytes for core 0 and no nonzero core-1 stack because
+core 1 is unused. Current evidence and corrected results are normative in
+[HW-007A validation](HW_007A_VALIDATION.md).

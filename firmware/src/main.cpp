@@ -511,32 +511,32 @@ static void print_command(Command c, const std::array<uint16_t, 6> &a,
     }
 }
 int main() {
-    PicoGpio io;
+    static PicoGpio io;
     io.init_safe();
-    PicoIllumination led_driver;
+    static PicoIllumination led_driver;
     led_driver.init();
-    IlluminationAuthority lights;
-    PowerPolicy power = default_power_policy();
-    Calibration calibration = default_calibration();
-    Renderer renderer;
-    ElectricalFrame led_frame{};
+    static IlluminationAuthority lights;
+    static PowerPolicy power = default_power_policy();
+    static Calibration calibration = default_calibration();
+    static Renderer renderer;
+    static ElectricalFrame led_frame{};
     lights.publish(led_frame, power);
     led_driver.request(led_frame, true);
     stdio_init_all();
-    std::array<PortConfig, kPorts> ports{};
+    static std::array<PortConfig, kPorts> ports{};
     for (size_t i = 0; i < kPorts; i++)
         ports[i] = {hw::serial_data[i], harness::chain_bits[i],
                     harness::enabled[i]};
-    Scanner scanner(io, ports, 250);
-    Buttons buttons(button_config());
-    Encoders enc(encoder_config());
-    EventQueue<kEventCapacity> events;
+    static Scanner scanner(io, ports, 250);
+    static Buttons buttons(button_config());
+    static Encoders enc(encoder_config());
+    static EventQueue<kEventCapacity> events;
     uint32_t sequence = 0;
-    RawSnapshot snap{};
+    static RawSnapshot snap{};
     scanner.scan(snap);
     buttons.baseline(snap);
     enc.baseline(snap);
-    CommandParser parser;
+    static CommandParser parser;
     bool stream = false;
     StressState stress{};
     uint64_t diagnostic_activity = io.time_us();

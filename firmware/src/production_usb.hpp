@@ -10,6 +10,7 @@ class TinyUsbCdc final:public protocol::ByteTransport {
   size_t write_available()const noexcept override;
   size_t write(std::span<const uint8_t>)noexcept override;
   void flush()noexcept override;
+  void clear_rx()noexcept override;
   void clear_tx()noexcept override;
 };
 }

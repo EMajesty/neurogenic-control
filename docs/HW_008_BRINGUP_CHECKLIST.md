@@ -21,6 +21,10 @@ power before every cable change.
    unique-ID serial. Run `neurogenic_production_smoke.py --device ... info`,
    reconnect, snapshot and monitor tests. Production physical illumination is
    still compiled off by default.
+   Instrument the core-0 stack with a fill pattern/high-water probe before
+   stress testing; record the minimum remaining bytes during fragmented USB,
+   queue recovery, scanner load and TinyUSB interrupt activity. Stop if the
+   2,048-byte reservation is approached or its guard is disturbed.
 7. Run the actual NEUROGENIC host at upstream revision
    `c163f6ea27a3bfbc6a15e19645a20305749f8688`. Verify 1.3 fallback, 1.4
    inventory, baseline controls, optional pushes, gap recovery, heartbeat,
@@ -32,5 +36,9 @@ power before every cable change.
 9. Measure USB enumeration/reconnect behavior, 2–8 kHz scan jitter during USB
    and LED load, TLC clock/latch timing, SK6812 timing/reset, supply droop,
    representative current and regulator temperature.
+   Include repeated in-session STATE_SYNC, scanner-event overflow, TX
+   backpressure, heartbeat timeout, HELLO plus following frames in one USB
+   transfer, and disconnect during partial RX/TX. Verify no stale press/release
+   follows a recovery snapshot and no partial old frame crosses the boundary.
 10. Approve or revise the candidate harness and calibration as separate,
     reviewed configuration changes. Never convert missing evidence to PASS.

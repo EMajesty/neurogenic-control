@@ -32,16 +32,16 @@ int main(){
  static protocol::ProductionSession session(feedback);
  static TinyUsbCdc usb;usb.init();static protocol::BinaryTransport transport(usb,session);
  static std::array<PortConfig,kPorts> ports{};for(size_t i=0;i<kPorts;++i)ports[i]={hw::serial_data[i],harness::chain_bits[i],harness::enabled[i]};
- static Scanner scanner(io,ports,250);static auto button_map=production_buttons();static Buttons buttons(button_map);static Encoders encoders(production_encoders());static EventQueue<kEventCapacity> events;uint32_t event_sequence=0;RawSnapshot snapshot{};
+ static Scanner scanner(io,ports,250);static auto button_map=production_buttons();static Buttons buttons(button_map);static Encoders encoders(production_encoders());static EventQueue<kEventCapacity> events;static protocol::InputPublisher publisher;uint32_t event_sequence=0;RawSnapshot snapshot{};
  scanner.scan(snapshot);buttons.baseline(snapshot);encoders.baseline(snapshot);refresh_authoritative(session,buttons,button_map);
  static IlluminationAuthority lights;static Calibration calibration=default_calibration();static PowerPolicy power=default_power_policy();static ElectricalFrame frame{};
  renderer.all_off();renderer.render(uint32_t(io.time_us()/1000),lights,calibration);lights.publish(frame,power);driver.request(frame,true);
  uint64_t next_scan=io.time_us()+250,next_render=io.time_us()+10000;
  for(;;){
-  uint64_t now=io.time_us();usb.task();transport.service(uint32_t(now/1000));
+  uint64_t now=io.time_us();usb.task();transport.service(uint32_t(now/1000));publisher.synchronize(session,events);
   if(now>=next_scan){if(scanner.scan(snapshot)){buttons.update(snapshot,events,event_sequence);encoders.update(snapshot,events,event_sequence);refresh_authoritative(session,buttons,button_map);}do next_scan+=250;while(next_scan<=now);}
-  InputEvent event{};for(size_t budget=0;budget<16&&events.pop(event);++budget)session.publish(event);
-  if(events.overflowed()){refresh_authoritative(session,buttons,button_map);session.notify_input_overflow();events.clear_overflow();}
+  if(events.overflowed()){refresh_authoritative(session,buttons,button_map);publisher.recover(session,events);}
+  else publisher.drain(session,events,16);
   if(now>=next_render){renderer.render(uint32_t(now/1000),lights,calibration);
 #if !NG_PRODUCTION_ILLUMINATION_COMMISSIONED
    lights.all_off();

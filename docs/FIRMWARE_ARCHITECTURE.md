@@ -82,9 +82,21 @@ is capped at 64 RX bytes, four decoded frames, 64 TX bytes and 16 input events.
 Partial writes retain their suffix; session epochs invalidate stale partial
 output and renderer work.
 
+HW-007A makes recovery compaction a stable in-place ring operation. Protocol
+and transport work frames live in their owning static objects rather than on
+the 2 KiB core-0 stack. A monotonic input boundary connects session recovery to
+the scanner event queue: replacement and authoritative reconciliation discard
+only events owned by the previous boundary. Lifecycle frames may carry valid
+new-session frames behind them in one USB transfer, while asynchronous epoch
+changes reset both the decoder and TinyUSB staged RX. All epoch changes clear
+staged TX.
+
 Production controls are generated from manifest connectivity plus the
 explicitly unapproved reference mapping. Current debounced state refreshes the
 authoritative bitmap every scan. Recovery snapshots have control-plane
 priority and remain pending across TX pressure. Baseline pixels and optional
 TLC destinations share the calibrated renderer/current limiter. A build-time
 commissioning gate keeps production physical illumination off by default.
+Host LED_RENDER brightness is already final perceptual brightness; firmware
+does not reapply DIM or assigned-minimum semantics. Calibration, gamma, global
+brightness and the combined electrical limiter remain firmware-owned.

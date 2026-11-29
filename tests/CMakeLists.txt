@@ -17,6 +17,9 @@ add_test(NAME production_smoke_utility COMMAND ${Python3_EXECUTABLE} ${CMAKE_CUR
 add_executable(transport_fault_tests transport_fault_tests.cpp)
 target_link_libraries(transport_fault_tests PRIVATE neurogenic_production_protocol)
 add_test(NAME transport_faults COMMAND transport_fault_tests)
+add_executable(resource_safety_tests resource_safety_tests.cpp)
+target_link_libraries(resource_safety_tests PRIVATE neurogenic_production_protocol)
+add_test(NAME resource_safety COMMAND resource_safety_tests)
 if(NEUROGENIC_UPSTREAM_SOURCE AND NEUROGENIC_UPSTREAM_BUILD)
   execute_process(COMMAND git rev-parse HEAD WORKING_DIRECTORY ${NEUROGENIC_UPSTREAM_SOURCE}
     OUTPUT_VARIABLE UPSTREAM_SHA OUTPUT_STRIP_TRAILING_WHITESPACE)
