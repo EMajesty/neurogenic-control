@@ -64,3 +64,18 @@ separate production binary target only after the host commits an approved
 contract. Musical normalization and operational color stay host-owned, while
 firmware calibration, gamma, interpolation, limiting and physical scheduling
 stay firmware-owned.
+
+## HW-006C production session
+
+The portable production protocol layer uses fixed frames, a 536-byte parser and
+a 32-frame transmit queue. Negotiation, canonical inventory, host generation,
+snapshots, event suppression, heartbeat replacement and LED_RENDER validation
+are transport-independent. Scanner state is authoritative; reconciliation
+never synthesizes a press. Replacement clears queued frames and renderer
+targets before the next host refresh.
+
+The `neurogenic_controller` target remains standalone text diagnostics. The
+`neurogenic_controller_production` target runs scanner and physical rendering
+paths with stdio disabled; HW-007 supplies its TinyUSB binary transport. Both
+start with illumination disabled and retain manifest TLC mapping and the
+combined current limiter.

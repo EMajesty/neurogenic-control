@@ -1,9 +1,9 @@
 # Protocol compatibility matrix
 
-This matrix is a proposal based on normative upstream revision
-`5f94323acff8a78059c05a4e1e508a6a7e0ced44`. Protocol 1.3 remains the only
-implemented production contract. “Extended” means a future host/controller
-that has upstream-approved minor-1.4 behavior.
+This matrix is normative at upstream revision
+`c163f6ea27a3bfbc6a15e19645a20305749f8688`. HW-006C implements the portable
+controller-side minor-1.3/1.4 state machine. Physical USB transport remains
+HW-007 scope.
 
 | Host | Controller | Negotiated result |
 |---|---|---|
@@ -14,7 +14,7 @@ that has upstream-approved minor-1.4 behavior.
 | extended | extended, RGB only | Validate RGB-destination inventory; baseline input snapshot remains exact |
 | extended | extended, both | Validate both records independently and enable both namespaces |
 | extended | unknown capability bits | Mask unknown bits; never infer a namespace or behavior |
-| extended | advertised option with wrong/missing inventory | Reject that negotiated session as incompatible; no optional traffic |
+| extended | advertised option with wrong/missing inventory | Host rejects that negotiated session as incompatible; no optional traffic |
 | any | unsupported major | Reject before inventory/session creation |
 | any | malformed reply/capabilities/inventory | Reject negotiation; clear connection-local state |
 
@@ -44,4 +44,3 @@ unchanged in every row.
 | Feedback overflow | Retain newest desired state and converge on refresh |
 | USB loss or heartbeat timeout | Cancel session, animation and queued feedback |
 | New session | Clear old RX/TX/render work before full-state publication |
-

@@ -1,9 +1,13 @@
 # Proposed negotiated controller extension
 
-Status: **provisional, non-normative, not implemented**. This proposal is based
-on upstream `5f94323acff8a78059c05a4e1e508a6a7e0ced44`. Numeric message IDs are
-not allocated here. Production remains protocol 1.3 until the host repository
-approves and commits a joint contract.
+Historical HW-006A status: **provisional**. The proposal was approved without
+numeric/layout changes by normative upstream revision
+`c163f6ea27a3bfbc6a15e19645a20305749f8688` and implemented portably in
+HW-006C; the upstream header and fixtures now supersede this document.
+
+The original proposal was based on upstream
+`5f94323acff8a78059c05a4e1e508a6a7e0ced44`. No new message IDs were required;
+the approved production maximum is now minor 1.4 with exact 1.3 fallback.
 
 ## Inventory reconciliation
 
@@ -138,4 +142,3 @@ avoid composite-USB complexity. A future composite device may use separate CDC
 interfaces with distinct descriptors, but unsolicited text must never share
 the production binary interface. No full production endpoint is implemented in
 HW-006A.
-

@@ -8,8 +8,8 @@ option(NEUROGENIC_PICO "Build RP2040 firmware (requires PICO_SDK_PATH)" ${NEUROG
 if(NEUROGENIC_PICO)
   include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
 endif()
-project(neurogenic_controller_firmware VERSION 0.4.0 LANGUAGES C CXX)
-set(CMAKE_CXX_STANDARD 17)
+project(neurogenic_controller_firmware VERSION 0.5.0 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
 execute_process(COMMAND git rev-parse HEAD WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/..
   OUTPUT_VARIABLE NG_SOURCE_GIT_SHA OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 string(LENGTH "${NG_SOURCE_GIT_SHA}" NG_SOURCE_GIT_SHA_LENGTH)
@@ -27,7 +27,7 @@ endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../cmake/GenerateManifest.cmake)
 add_library(neurogenic_core src/core.cpp src/illumination.cpp src/rendering.cpp)
 target_include_directories(neurogenic_core PUBLIC include generated)
-target_compile_definitions(neurogenic_core PUBLIC NG_FIRMWARE_VERSION="0.4.0" NG_PROTOCOL_MAJOR=1 NG_PROTOCOL_MINOR=3)
+target_compile_definitions(neurogenic_core PUBLIC NG_FIRMWARE_VERSION="0.5.0" NG_PROTOCOL_MAJOR=1 NG_PROTOCOL_MINOR=4)
 if(NEUROGENIC_PICO)
   pico_sdk_init()
   add_executable(neurogenic_controller src/main.cpp src/pico_gpio.cpp src/pico_illumination.cpp)
@@ -41,4 +41,21 @@ if(NEUROGENIC_PICO)
     NG_SOURCE_GIT_SHA="${NG_SOURCE_GIT_SHA}" NG_SOURCE_DIRTY=${NG_SOURCE_DIRTY}
     NG_PICO_SDK_VERSION="${PICO_SDK_VERSION_STRING}" NG_DIAGNOSTIC_VERSION=1)
   pico_add_extra_outputs(neurogenic_controller)
+  add_library(neurogenic_production_protocol STATIC
+    ${CMAKE_CURRENT_LIST_DIR}/../protocol/src/production_protocol.cpp)
+  target_include_directories(neurogenic_production_protocol PUBLIC
+    ${CMAKE_CURRENT_LIST_DIR}/../protocol/include
+    ${CMAKE_CURRENT_LIST_DIR}/../protocol/upstream)
+  target_link_libraries(neurogenic_production_protocol PUBLIC neurogenic_core)
+  add_executable(neurogenic_controller_production src/production_main.cpp src/pico_gpio.cpp src/pico_illumination.cpp)
+  pico_generate_pio_header(neurogenic_controller_production ${CMAKE_CURRENT_LIST_DIR}/src/sk6812.pio)
+  target_include_directories(neurogenic_controller_production PRIVATE src)
+  target_link_libraries(neurogenic_controller_production neurogenic_production_protocol pico_stdlib hardware_gpio hardware_timer hardware_pio hardware_dma hardware_clocks)
+  target_link_options(neurogenic_controller_production PRIVATE -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/neurogenic_controller_production.map)
+  pico_enable_stdio_usb(neurogenic_controller_production 0)
+  pico_enable_stdio_uart(neurogenic_controller_production 0)
+  target_compile_definitions(neurogenic_controller_production PRIVATE
+    NG_SOURCE_GIT_SHA="${NG_SOURCE_GIT_SHA}" NG_SOURCE_DIRTY=${NG_SOURCE_DIRTY}
+    NG_PICO_SDK_VERSION="${PICO_SDK_VERSION_STRING}" NG_PRODUCTION_TRANSPORT_STUB=1)
+  pico_add_extra_outputs(neurogenic_controller_production)
 endif()

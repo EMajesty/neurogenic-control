@@ -9,3 +9,7 @@ target_include_directories(protocol_conformance_tests PRIVATE ${CMAKE_SOURCE_DIR
 target_link_libraries(protocol_conformance_tests PRIVATE neurogenic_protocol_fixture)
 add_test(NAME protocol_conformance COMMAND protocol_conformance_tests)
 add_test(NAME protocol_fixture_schema COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_protocol_fixtures.py)
+add_executable(production_protocol_tests production_protocol_tests.cpp)
+target_include_directories(production_protocol_tests PRIVATE ${CMAKE_SOURCE_DIR}/protocol/generated)
+target_link_libraries(production_protocol_tests PRIVATE neurogenic_production_protocol)
+add_test(NAME production_protocol COMMAND production_protocol_tests)

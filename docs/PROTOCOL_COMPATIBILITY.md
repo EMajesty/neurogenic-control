@@ -27,3 +27,10 @@ baseline fixtures. The independently negotiated push and encoder-RGB proposal
 retains exact 1.3 fallback; it remains provisional and is not advertised by
 firmware. See `PROTOCOL_EXTENSION_SPEC.md` and
 `PROTOCOL_COMPATIBILITY_MATRIX.md`.
+
+HW-006B approved the extension at upstream
+`c163f6ea27a3bfbc6a15e19645a20305749f8688`. HW-006C now vendors that exact
+header and both normative fixture files, implements a bounded controller-side
+1.3/1.4 session, optional pushes and encoder LED_RENDER destinations, and
+builds a text-free production transport stub. The diagnostic CDC target is
+unchanged. A real production USB endpoint and interoperability remain HW-007.

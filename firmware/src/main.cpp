@@ -86,7 +86,7 @@ static void print_command(Command c, const std::array<uint16_t, 6> &a,
             "walk|test|stop");
         break;
     case Command::info:
-        std::printf("NGD1 type=identity diag=%u firmware=%s protocol=1.3 "
+        std::printf("NGD1 type=identity diag=%u firmware=%s protocol=1.4 "
                     "hardware=%s source=%s dirty=%u manifest_schema=%u "
                     "manifest=%s harness=%s calibration=%s sdk=%s\r\n",
                     NG_DIAGNOSTIC_VERSION, NG_FIRMWARE_VERSION,
@@ -152,7 +152,7 @@ static void print_command(Command c, const std::array<uint16_t, 6> &a,
         break;
     }
     case Command::version:
-        std::printf("NEUROGENIC CONTROL %s MODE DIAGNOSTIC PROTOCOL 1.3\r\n",
+        std::printf("NEUROGENIC CONTROL %s MODE DIAGNOSTIC PROTOCOL 1.4\r\n",
                     NG_FIRMWARE_VERSION);
         break;
     case Command::hardware:

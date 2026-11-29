@@ -1,10 +1,14 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/EMajesty/neurogenic",
-  "revision": "5f94323acff8a78059c05a4e1e508a6a7e0ced44",
+  "revision": "c163f6ea27a3bfbc6a15e19645a20305749f8688",
   "source_path": "include/neurogenic/controller_v2_wire.h",
   "vendored_path": "protocol/upstream/controller_v2_wire.h",
-  "sha256": "a8778026b707d23056feb3444b53f5f1d180ada0cda596d35790eeeeec1a7575",
+  "sha256": "63ac9ede59c0f8b49f9b5d3aa3595c6396237d07a99a576dc15b6d3ad042c3e1",
+  "fixtures": [
+    {"source_path":"protocol/fixtures/baseline_v1_3.json","vendored_path":"protocol/fixtures/baseline_v1_3.json","sha256":"e592f11b34ecbc8d3b21b09d7f91064eadd90a79bab80e5478e3782c1b9c804d"},
+    {"source_path":"protocol/fixtures/controller_v1_4.json","vendored_path":"protocol/fixtures/controller_v1_4.json","sha256":"f09a7737282db177debec1a9175cb00f289d8f3ed88fa358f6819289ef76ea8b"}
+  ],
   "license": "MIT",
   "license_sha256": "a53e8ecd32c022b8f06d08fa35f49c4255aee90f654320e981d838adcf065ce5",
   "normative_owner": "EMajesty/neurogenic",

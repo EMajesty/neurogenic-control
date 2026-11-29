@@ -8,11 +8,12 @@
 int main() {
     using namespace ng::protocol_fixture;
     static_assert(NG_CONTROLLER_PROTOCOL_MAJOR == 1);
-    static_assert(NG_CONTROLLER_V2_PROTOCOL_MINOR == 3);
+    static_assert(NG_CONTROLLER_V2_BASELINE_MINOR == 3);
+    static_assert(NG_CONTROLLER_V2_PROTOCOL_MINOR == 4);
     static_assert(NG_CONTROLLER_V2_CONTROL_COUNT == 67);
     static_assert(NG_CONTROLLER_V2_BUTTON_COUNT == 58);
     static_assert(NG_CONTROLLER_V2_INVENTORY_FINGERPRINT == 0x3256434e);
-    assert(ng::baseline_fixtures::vectors.size() == 10);
+    assert(ng::baseline_fixtures::vectors.size() == 16);
     for (const auto &fixture : ng::baseline_fixtures::vectors) {
         const Packet source{fixture.type, fixture.sequence, fixture.payload};
         assert(encode(source) == fixture.frame);

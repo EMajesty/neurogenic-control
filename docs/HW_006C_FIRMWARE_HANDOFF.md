@@ -1,4 +1,9 @@
-# HW-006C firmware implementation handoff
+# HW-006C firmware implementation handoff (implemented)
+
+The normative contract was committed upstream at
+`c163f6ea27a3bfbc6a15e19645a20305749f8688` and the portable implementation is
+recorded in `HW_006C_VALIDATION.md`. This document remains as historical design
+input; production USB transport is now the HW-007 handoff.
 
 Do not begin production protocol implementation until HW-006B commits the
 normative upstream header and golden vectors. Then update the verified vendor
@@ -39,4 +44,3 @@ each capability independently, both capabilities, wrong inventories, unknown
 bits, optional events, held-on-connect snapshots, overflow, gaps, reconnect,
 stale feedback and maximum payloads. USB interoperability, physical timing and
 illumination safety remain separate hardware acceptance gates.
-

@@ -74,3 +74,20 @@ are in [the extension specification](docs/PROTOCOL_EXTENSION_SPEC.md),
 [HW-006B handoff](docs/HW_006B_HOST_HANDOFF.md), and
 [HW-006C handoff](docs/HW_006C_FIRMWARE_HANDOFF.md). Extension identifiers are
 not authoritative until committed by the main NEUROGENIC repository.
+
+HW-006B approved protocol 1.4 upstream at
+`c163f6ea27a3bfbc6a15e19645a20305749f8688`. HW-006C implements its fixed,
+portable controller session and builds two RP2040 profiles:
+
+```sh
+nix develop
+cmake -S firmware -B build/pico -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/pico
+ls build/pico/neurogenic_controller.uf2
+ls build/pico/neurogenic_controller_production.uf2
+```
+
+The first target is standalone text diagnostics. The second is a text-free
+production protocol/scanner profile whose TinyUSB binary transport arrives in
+HW-007. See [HW-006C validation](docs/HW_006C_VALIDATION.md); neither target has
+completed physical acceptance.

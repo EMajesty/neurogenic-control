@@ -17,6 +17,7 @@ class ProtocolFixtureTests(unittest.TestCase):
  def setUpClass(cls):
   cls.base=json.loads((ROOT/'protocol/fixtures/baseline_v1_3.json').read_text())
   cls.ext=json.loads((ROOT/'protocol/fixtures/proposed_extension_v1.json').read_text())
+  cls.norm=json.loads((ROOT/'protocol/fixtures/controller_v1_4.json').read_text())
  def test_upstream_vectors(self):
   for vector in self.base['vectors']:
    self.assertEqual(encode(vector['type'],vector['sequence'],bytes.fromhex(vector['payload_hex'])).hex(),vector['frame_hex'],vector['name'])
@@ -50,6 +51,14 @@ class ProtocolFixtureTests(unittest.TestCase):
   self.assertIn('reject',cases['stale-generation']['result'])
  def test_vendored_header_hash(self):
   lock=json.loads((ROOT/'protocol/upstream.lock.json').read_text());actual=hashlib.sha256((ROOT/lock['vendored_path']).read_bytes()).hexdigest()
-  self.assertEqual(actual,lock['sha256']);self.assertEqual(lock['revision'],self.base['upstream_revision'])
+  self.assertEqual(actual,lock['sha256']);self.assertEqual(lock['revision'],'c163f6ea27a3bfbc6a15e19645a20305749f8688')
+  for fixture in lock['fixtures']:
+   self.assertEqual(hashlib.sha256((ROOT/fixture['vendored_path']).read_bytes()).hexdigest(),fixture['sha256'])
+ def test_normative_extension(self):
+  self.assertEqual(self.norm['status'],'NORMATIVE_UPSTREAM_EXTENSION')
+  self.assertEqual(self.norm['version'],{'major':1,'maximum_minor':4,'baseline_minor':3})
+  self.assertEqual(len(self.norm['vectors']),6)
+  for vector in self.norm['vectors']:
+   self.assertEqual(encode(vector['type'],vector['sequence'],bytes.fromhex(vector['payload_hex'])).hex(),vector['frame_hex'])
 
 if __name__=='__main__':unittest.main()
