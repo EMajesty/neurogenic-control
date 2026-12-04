@@ -504,7 +504,7 @@
       "plot": "./gerbers",
       "pos_files": "",
       "specctra_dsn": "",
-      "step": "",
+      "step": "buttons-2x5.step",
       "svg": "",
       "vrml": ""
     },
